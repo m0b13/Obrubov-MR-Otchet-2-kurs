@@ -1,0 +1,204 @@
+from pathlib import Path
+import math
+
+import matplotlib
+
+# Режим Agg позволяет сохранять графики в PNG без открытия отдельных окон.
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+
+SEED = 42
+VALUES_COUNT = 1000
+MIN_VALUE = -10000
+MAX_VALUE = 10000
+
+# Все результаты сохраняются рядом с файлом программы.
+OUTPUT_DIR = Path(__file__).resolve().parent
+
+
+def generate_series() -> pd.Series:
+    """Создаёт Series из 1000 случайных целых чисел."""
+    np.random.seed(SEED)
+    values = np.random.randint(
+        low=MIN_VALUE,
+        high=MAX_VALUE + 1,
+        size=VALUES_COUNT,
+    )
+    return pd.Series(values, name="Исходные значения")
+
+
+def validate_series(series: pd.Series) -> None:
+    """Проверяет корректность сформированного набора данных."""
+    if len(series) != VALUES_COUNT:
+        raise ValueError("Количество элементов не соответствует заданию.")
+    if not pd.api.types.is_integer_dtype(series.dtype):
+        raise TypeError("Набор данных должен содержать целые числа.")
+    if series.isna().any():
+        raise ValueError("В наборе данных обнаружены пропущенные значения.")
+    if not series.between(MIN_VALUE, MAX_VALUE).all():
+        raise ValueError("Обнаружены значения вне установленного диапазона.")
+
+
+def calculate_statistics(series: pd.Series) -> dict[str, int | float]:
+    """Рассчитывает основные числовые характеристики Series."""
+    return {
+        "Минимальное значение": int(series.min()),
+        "Повторные элементы без учёта первого вхождения": int(
+            series.duplicated().sum()
+        ),
+        "Уникальные значения, встретившиеся более одного раза": int(
+            (series.value_counts() > 1).sum()
+        ),
+        "Максимальное значение": int(series.max()),
+        "Сумма всех чисел": int(series.sum()),
+        "Выборочное стандартное отклонение": float(series.std()),
+    }
+
+
+def round_to_hundreds(value: int) -> int:
+    """Округляет целое число до сотен по математическому правилу."""
+    if value >= 0:
+        return math.floor((value + 50) / 100) * 100
+    return math.ceil((value - 50) / 100) * 100
+
+
+def create_dataframe(series: pd.Series) -> pd.DataFrame:
+    """Создаёт DataFrame с исходными и отсортированными значениями."""
+    return pd.DataFrame(
+        {
+            "Исходные значения": series.reset_index(drop=True),
+            "По возрастанию": series.sort_values().reset_index(drop=True),
+            "По убыванию": series.sort_values(
+                ascending=False
+            ).reset_index(drop=True),
+        }
+    )
+
+
+def plot_source_series(series: pd.Series) -> Path:
+    """Строит линейный график исходного набора данных."""
+    output_path = OUTPUT_DIR / "source_series_plot.png"
+
+    plt.figure(figsize=(12, 6))
+    plt.plot(series.index, series.values, linewidth=0.9)
+    plt.title("Линейный график исходного набора данных")
+    plt.xlabel("Порядковый номер элемента")
+    plt.ylabel("Значение")
+    plt.grid(True, alpha=0.35)
+    plt.tight_layout()
+    plt.savefig(output_path, dpi=160)
+    plt.close()
+
+    return output_path
+
+
+def plot_histogram(series: pd.Series) -> Path:
+    """Строит столбчатую диаграмму частот после округления до сотен."""
+    output_path = OUTPUT_DIR / "rounded_histogram.png"
+
+    rounded_values = series.apply(round_to_hundreds)
+    frequencies = rounded_values.value_counts().sort_index()
+
+    plt.figure(figsize=(14, 6))
+    plt.bar(frequencies.index.astype(str), frequencies.values)
+    plt.title("Частота значений после математического округления до сотен")
+    plt.xlabel("Округлённое значение")
+    plt.ylabel("Количество элементов")
+    plt.xticks(rotation=90, fontsize=7)
+    plt.grid(True, axis="y", alpha=0.35)
+    plt.tight_layout()
+    plt.savefig(output_path, dpi=160)
+    plt.close()
+
+    return output_path
+
+
+def plot_sorted_values(dataframe: pd.DataFrame) -> Path:
+    """Строит два линейных графика отсортированных значений."""
+    output_path = OUTPUT_DIR / "sorted_values_plot.png"
+
+    plt.figure(figsize=(12, 6))
+    plt.plot(
+        dataframe.index,
+        dataframe["По возрастанию"],
+        label="По возрастанию",
+        linewidth=1.4,
+    )
+    plt.plot(
+        dataframe.index,
+        dataframe["По убыванию"],
+        label="По убыванию",
+        linewidth=1.4,
+    )
+    plt.title("Сравнение отсортированных значений")
+    plt.xlabel("Порядковый номер элемента")
+    plt.ylabel("Значение")
+    plt.legend()
+    plt.grid(True, alpha=0.35)
+    plt.tight_layout()
+    plt.savefig(output_path, dpi=160)
+    plt.close()
+
+    return output_path
+
+
+def save_dataframe(dataframe: pd.DataFrame) -> Path:
+    """Сохраняет итоговый DataFrame в CSV-файл."""
+    output_path = OUTPUT_DIR / "simple_analysis_results.csv"
+    dataframe.to_csv(output_path, index=False, encoding="utf-8-sig")
+    return output_path
+
+
+def print_statistics(statistics: dict[str, int | float]) -> None:
+    """Выводит результаты анализа с пояснениями."""
+    print("\nРезультаты количественного анализа:")
+    for name, value in statistics.items():
+        if isinstance(value, float):
+            print(f"- {name}: {value:.6f}")
+        else:
+            print(f"- {name}: {value}")
+
+
+def main() -> None:
+    """Запускает все этапы анализа данных."""
+    series = generate_series()
+    validate_series(series)
+
+    print("Проект SimpleAnalysis")
+    print(f"Используемое значение seed: {SEED}")
+    print(f"Количество элементов: {len(series)}")
+    print(f"Тип данных Series: {series.dtype}")
+    print(f"Количество пропущенных значений: {int(series.isna().sum())}")
+    print(
+        "Все значения входят в диапазон "
+        f"[{MIN_VALUE}; {MAX_VALUE}]: "
+        f"{series.between(MIN_VALUE, MAX_VALUE).all()}"
+    )
+
+    print("\nПервые 10 элементов Series:")
+    print(series.head(10).to_string())
+
+    statistics = calculate_statistics(series)
+    print_statistics(statistics)
+
+    dataframe = create_dataframe(series)
+    print("\nПервые 10 строк DataFrame:")
+    print(dataframe.head(10).to_string(index=False))
+
+    source_plot_path = plot_source_series(series)
+    histogram_path = plot_histogram(series)
+    sorted_plot_path = plot_sorted_values(dataframe)
+    csv_path = save_dataframe(dataframe)
+
+    print("\nСозданные файлы:")
+    print(f"- {source_plot_path.name}")
+    print(f"- {histogram_path.name}")
+    print(f"- {sorted_plot_path.name}")
+    print(f"- {csv_path.name}")
+
+
+if __name__ == "__main__":
+    main()
